@@ -31,7 +31,7 @@ jobs:
       - name: Build and verify roothide bundle
         run: |
           # Use the runner's Swift Clang for modern arm64e, Theos for Darwin linking.
-          clang="$(dirname "$(command -v swiftc)")/clang"
+          clang="$(swiftc -print-target-info | jq -r .paths.runtimeResourcePath)/../../bin/clang"
           "$clang" --version
           make package FINALPACKAGE=1 TARGET_CC="$clang"
           deb=$(cat .theos/last_package)
