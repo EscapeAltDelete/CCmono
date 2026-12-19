@@ -10,7 +10,9 @@ Requires roothide with tweak injection into SpringBoard and Settings. Bootstrap 
 2. Download the `iphoneos-arm64e.deb` from [Releases](https://github.com/EscapeAltDelete/CCmono/releases) or unzip `CCmono-roothide-deb` from [Actions](https://github.com/EscapeAltDelete/CCmono/actions/workflows/build.yml).
 3. Open the `.deb` in Sileo, install, respring, then add **Mono Audio** in **Settings → Control Center**.
 
-Targets iOS 15–17, primarily 17.0. CI checks the package. Live audio, persistence and Settings sync still need device testing. The tile reads UIKit’s state and calls the private `_AXSMonoAudioSetEnabled` setter directly; it skips any Spatial Audio confirmation.
+**Tested on iPadOS 17.0:** tapping the tile turned Mono Audio off in Settings. Turning it back on in Settings highlighted the tile. Audio output, reboot persistence and other iOS 15–17 versions remain untested.
+
+The tile reads UIKit’s state and calls the private `_AXSMonoAudioSetEnabled` setter directly, skipping any Spatial Audio confirmation.
 
 ## Build
 
