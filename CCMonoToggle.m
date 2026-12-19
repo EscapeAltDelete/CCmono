@@ -1,8 +1,7 @@
 #import <UIKit/UIKit.h>
 #import <ControlCenterUIKit/CCUIToggleModule.h>
 
-// UIKit exposes the current state, but only libAccessibility exposes the setter.
-extern void _AXSMonoAudioSetEnabled(int enabled) __attribute__((weak_import));
+extern void _AXSMonoAudioSetEnabled(int enabled);
 
 @interface CCMonoToggle : CCUIToggleModule
 @end
@@ -31,15 +30,12 @@ extern void _AXSMonoAudioSetEnabled(int enabled) __attribute__((weak_import));
 }
 
 - (void)setSelected:(BOOL)selected {
-    if (_AXSMonoAudioSetEnabled) {
-        _AXSMonoAudioSetEnabled(selected);
-    }
+    _AXSMonoAudioSetEnabled(selected);
     [super refreshState];
 }
 
 - (UIImage *)iconGlyph {
-    return [UIImage systemImageNamed:@"hifispeaker"
-                   withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:22]];
+    return [UIImage systemImageNamed:@"hifispeaker"];
 }
 
 - (UIColor *)selectedColor {

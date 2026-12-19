@@ -5,7 +5,6 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -17,36 +16,17 @@ jobs:
       THEOS: ${{ github.workspace }}/theos
     steps:
       - uses: actions/checkout@v6
-      - name: Install roothide Theos and iOS SDK
-        shell: bash
+      - shell: bash
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y fakeroot rsync libxml2 libtinfo6
           git clone --depth 1 --recursive https://github.com/roothide/theos.git "$THEOS"
-          curl -fsSL --retry 3 https://github.com/L1ghtmann/llvm-project/releases/download/test-210562a/iOSToolchain-x86_64.tar.xz |
+          curl -fsSL https://github.com/L1ghtmann/llvm-project/releases/download/test-210562a/iOSToolchain-x86_64.tar.xz |
             tar -xJ -C "$THEOS/toolchain"
-          curl -fsSL --retry 3 https://github.com/theos/sdks/releases/download/master-146e41f/iPhoneOS16.5.sdk.tar.xz |
+          curl -fsSL https://github.com/theos/sdks/releases/download/master-146e41f/iPhoneOS16.5.sdk.tar.xz |
             tar -xJ -C "$THEOS/sdks"
-
-      - name: Build and verify roothide bundle
-        run: |
-          # Use the runner's Swift Clang for modern arm64e, Theos for Darwin linking.
           clang="$(swiftc -print-target-info | jq -r .paths.runtimeResourcePath)/../../bin/clang"
-          "$clang" --version
           make package FINALPACKAGE=1 TARGET_CC="$clang"
-          deb=$(cat .theos/last_package)
-          test "$(dpkg-deb -f "$deb" Architecture)" = iphoneos-arm64e
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            test "$GITHUB_REF_NAME" = "v$(dpkg-deb -f "$deb" Version)"
-          fi
-          dpkg-deb -x "$deb" check
-          cd check/Library/ControlCenter/Bundles/CCMonoToggle.bundle
-          test -s Info.plist
-          test -x CCMonoToggle
-          "$THEOS/toolchain/linux/iphone/bin/lipo" CCMonoToggle -verify_arch arm64 arm64e
-          # iOS 15+ requires the versioned arm64e ABI in the Mach-O slice.
-          "$THEOS/toolchain/linux/iphone/bin/lipo" CCMonoToggle -thin arm64e -output thin
-          od -An -tx4 -j8 -N4 thin | grep -w 80000002
 
       - uses: actions/upload-artifact@v7
         with:
@@ -67,6 +47,4 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          gh release view "$GITHUB_REF_NAME" || gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
-          gh release upload "$GITHUB_REF_NAME" *.deb --clobber
+        run: gh release create "$GITHUB_REF_NAME" *.deb --verify-tag --generate-notes

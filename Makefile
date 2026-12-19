@@ -1,8 +1,5 @@
-export THEOS_PACKAGE_SCHEME = roothide
-export TARGET = iphone:clang:16.5:15.0
-export ARCHS = arm64 arm64e
-
-INSTALL_TARGET_PROCESSES = SpringBoard
+THEOS_PACKAGE_SCHEME = roothide
+TARGET = iphone:clang:16.5:15.0
 
 include $(THEOS)/makefiles/common.mk
 

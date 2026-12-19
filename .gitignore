@@ -1,6 +1,3 @@
 .theos/
 packages/
-*.deb
-.DS_Store
-local.mk
 .research/
