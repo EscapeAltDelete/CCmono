@@ -3,13 +3,12 @@ name: build
 on:
   push:
     branches: [main]
-    tags: ["v*"]
+    tags: ['v*']
   pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -17,78 +16,54 @@ jobs:
     env:
       THEOS: ${{ github.workspace }}/theos
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Install build dependencies
+      - uses: actions/checkout@v6
+      - name: Install roothide Theos and iOS SDK
+        shell: bash
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq build-essential fakeroot rsync curl perl zip git libxml2 libtinfo6 dpkg-dev
+          sudo apt-get install -y fakeroot rsync libxml2 libtinfo6 libz3-dev
+          git clone --depth 1 --recursive https://github.com/roothide/theos.git "$THEOS"
+          curl -fsSL --retry 3 https://github.com/kabiroberai/swift-toolchain-linux/releases/download/v2.3.0/swift-5.8-ubuntu22.04.tar.xz |
+            tar -xJ -C "$THEOS/toolchain"
+          curl -fsSL --retry 3 https://github.com/theos/sdks/releases/download/master-146e41f/iPhoneOS16.5.sdk.tar.xz |
+            tar -xJ -C "$THEOS/sdks"
 
-      - name: Resolve Theos revision
-        id: theos-rev
+      - name: Build and verify roothide bundle
         run: |
-          echo "sha=$(git ls-remote https://github.com/roothide/theos.git HEAD | cut -f1)" >> "$GITHUB_OUTPUT"
-
-      - name: Cache Theos toolchain and SDKs
-        id: cache-theos
-        uses: actions/cache@v4
-        with:
-          path: ${{ github.workspace }}/theos
-          key: roothide-theos-${{ runner.os }}-${{ steps.theos-rev.outputs.sha }}-llvm-sdk16.5-v1
-
-      - name: Set up Theos, iOS toolchain and SDK
-        if: steps.cache-theos.outputs.cache-hit != 'true'
-        run: |
-          set -euo pipefail
-          git clone --recursive https://github.com/roothide/theos.git "$THEOS"
-          mkdir -p "$THEOS/toolchain" "$THEOS/sdks"
-          curl -fsSL https://github.com/L1ghtmann/llvm-project/releases/latest/download/iOSToolchain-x86_64.tar.xz \
-            | tar -xJ -C "$THEOS/toolchain"
-          test -x "$THEOS/toolchain/linux/iphone/bin/clang"
-          curl -fsSL https://github.com/theos/sdks/releases/latest/download/iPhoneOS16.5.sdk.tar.xz \
-            | tar -xJ -C "$THEOS/sdks"
-          test -d "$THEOS/sdks/iPhoneOS16.5.sdk"
-
-      - name: Install ldid
-        run: |
-          set -euo pipefail
-          curl -fsSL --retry 5 --retry-delay 3 -o /tmp/ldid \
-            https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/ldid_linux_x86_64
-          chmod +x /tmp/ldid
-          sudo install -m 0755 /tmp/ldid /usr/local/bin/ldid
-          ldid 2>&1 | head -2 || true
-
-      - name: Build roothide package
-        run: |
-          set -euo pipefail
-          make clean
-          PKG_ARGS="FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=roothide"
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            PKG_ARGS="$PKG_ARGS PACKAGE_VERSION=${GITHUB_REF_NAME#v}"
+          make package FINALPACKAGE=1
+          deb=$(cat .theos/last_package)
+          test "$(dpkg-deb -f "$deb" Architecture)" = iphoneos-arm64e
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$GITHUB_REF_NAME" = "v$(dpkg-deb -f "$deb" Version)"
           fi
-          make package $PKG_ARGS
-          ls -lh packages/
-          deb="$(ls packages/*.deb | head -n1)"
-          echo "DEB_PATH=$deb" >> "$GITHUB_ENV"
-          dpkg-deb --info "$deb"
-          dpkg-deb --contents "$deb" | tee /tmp/ccmono-contents.txt
-          grep -q "Library/ControlCenter/Bundles/CCMonoToggle.bundle/CCMonoToggle" /tmp/ccmono-contents.txt
+          dpkg-deb -x "$deb" check
+          cd check/Library/ControlCenter/Bundles/CCMonoToggle.bundle
+          test -s Info.plist
+          test -x CCMonoToggle
+          "$THEOS/toolchain/linux/iphone/bin/lipo" CCMonoToggle -verify_arch arm64 arm64e
+          # iOS 15+ requires the versioned arm64e ABI in the Mach-O slice.
+          "$THEOS/toolchain/linux/iphone/bin/lipo" CCMonoToggle -thin arm64e -output thin
+          test "$(od -An -tx4 -j8 -N4 thin | xargs)" = 80000002
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: CCmono-roothide-deb
           path: packages/*.deb
           if-no-files-found: error
 
-      - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/')
-        env:
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: CCmono-roothide-deb
+      - env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          set -euo pipefail
-          tag="$GITHUB_REF_NAME"
-          version="${tag#v}"
-          gh release view "$tag" >/dev/null 2>&1 || \
-            gh release create "$tag" --title "CCmono $version" \
-              --notes "Mono Audio toggle for Control Center (roothide, iphoneos-arm64e). Requires CCSupport from the roothide repo. Install the .deb with Sileo, then add the Mono Audio module in Settings > Control Center."
-          gh release upload "$tag" packages/*.deb --clobber
+          gh release view "$GITHUB_REF_NAME" || gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
+          gh release upload "$GITHUB_REF_NAME" *.deb --clobber
