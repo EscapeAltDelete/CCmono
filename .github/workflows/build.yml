@@ -71,8 +71,8 @@ jobs:
           deb="$(ls packages/*.deb | head -n1)"
           echo "DEB_PATH=$deb" >> "$GITHUB_ENV"
           dpkg-deb --info "$deb"
-          dpkg-deb --contents "$deb"
-          dpkg-deb --contents "$deb" | grep -q "Library/ControlCenter/Bundles/CCMonoToggle.bundle/CCMonoToggle"
+          dpkg-deb --contents "$deb" | tee /tmp/ccmono-contents.txt
+          grep -q "Library/ControlCenter/Bundles/CCMonoToggle.bundle/CCMonoToggle" /tmp/ccmono-contents.txt
 
       - uses: actions/upload-artifact@v4
         with:
