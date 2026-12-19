@@ -1,0 +1,10 @@
+Package: com.escapealtdelete.ccmono
+Name: Mono Audio
+Version: 1.0.0
+Architecture: iphoneos-arm64e
+Depends: mobilesubstrate, com.opa334.ccsupport
+Section: Tweaks
+Description: Toggle Mono Audio from Control Center. Mirrors Settings > Accessibility > Audio/Visual > Mono Audio.
+Maintainer: EscapeAltDelete
+Author: EscapeAltDelete
+Homepage: https://github.com/EscapeAltDelete/CCmono
